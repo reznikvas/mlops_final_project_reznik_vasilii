@@ -1,5 +1,5 @@
 #!/bin/sh
-# Запускается из каталога релиза. Registry password приходит исключительно stdin.
+# Run from the release directory. Read the registry password only from stdin.
 set -eu
 task_registry_config=$(mktemp -d /tmp/ecom-registry.XXXXXX)
 trap 'sudo rm -rf "$task_registry_config"' EXIT

@@ -1,4 +1,4 @@
-"""Реальные HTTP-проверки V2 и сравнение с исходным маршрутом инференса."""
+"""Check V2 over HTTP and compare it with the original inference route."""
 
 import argparse
 from datetime import UTC, datetime
@@ -64,7 +64,7 @@ def main() -> None:
         assert result.status_code == 400 and "error" in result.json()
         report["checks"].append({"path": "POST invalid shape", "status": 400})
     write_json(args.output, report)
-    print("V2 проверен:", len(report["checks"]), "сценариев")
+    print("V2 checks passed:", len(report["checks"]), "scenarios")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 name: ecom-inference
 services:
   model-init:
-    image: ${APP_IMAGE:?Требуется версия образа}
+    image: ${APP_IMAGE:?Image version required}
     user: "0:0"
     entrypoint: ["python", "-m", "scripts.download_model"]
     env_file: ["${S3_ENV_FILE:-../../.secrets/s3.env}"]

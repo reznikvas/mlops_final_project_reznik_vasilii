@@ -1,27 +1,22 @@
-# Эксплуатация и сохранённые результаты
+# Operations and recorded results
 
-Проверено 05–06.10.2026. TTL ВМ — 5 часов; S3 и локальные резервные копии независимы
-от ВМ. CI Variables и требования Runner — в [README](../README.md#cicd).
+Verified October 5–6, 2026. The VM expires after five hours. S3 and local backups persist independently. See the [README](../README.md#cicd) for CI variables and runner requirements.
 
-## Доступ к текущему запуску
+## Accessing the running services
 
-Адрес локального API: http://127.0.0.1:32000/docs.
-При работающих SSH-туннелях доступны:
+Open the local API at http://127.0.0.1:32000/docs. With the SSH tunnels open, use the following addresses.
 
-| Интерфейс | Адрес на ПК |
+| Interface | Local address |
 |---|---|
-| API ВМ | http://127.0.0.1:18000/docs |
+| VM API | http://127.0.0.1:18000/docs |
 | Airflow | http://127.0.0.1:18082 |
 | ClearML | http://127.0.0.1:18080 |
 | Grafana | http://127.0.0.1:13000/d/ecom |
 | Prometheus | http://127.0.0.1:19090 |
 
-SSH-конфигурация — `.secrets/ssh_config`, имя хоста `course-vm`.
-Пользователи Airflow и Grafana: `admin`; пароли находятся соответственно в
-`.secrets/airflow_admin_password` и `.secrets/grafana_password`.
-Эти файлы приватные и не входят в Git. ClearML открыт только через loopback/SSH.
+Use host `course-vm` in `.secrets/ssh_config`. Airflow and Grafana both use account `admin`. Their passwords are in `.secrets/airflow_admin_password` and `.secrets/grafana_password`, respectively. These files are private and excluded from Git. ClearML is accessible only over loopback or SSH.
 
-Запуск туннелей в отдельном терминале (локальные порты должны быть свободны):
+Start the tunnels in a separate terminal with the local ports available.
 
 ```bash
 ssh -F .secrets/ssh_config -N -o ExitOnForwardFailure=yes \
@@ -32,24 +27,20 @@ ssh -F .secrets/ssh_config -N -o ExitOnForwardFailure=yes \
   -L 18080:127.0.0.1:8080 -L 18081:127.0.0.1:8081 course-vm
 ```
 
-После перевыдачи проверяются SSH HostName/host key, HTTP health API/Airflow,
-readiness Kubernetes и новые логи Loki. [Проверка после TTL](evidence/resources-20261006.json).
+After renewal, verify the SSH HostName and host key, API and Airflow HTTP health, Kubernetes readiness, and new Loki logs. [Post-expiry check](evidence/resources-20261006.json).
 
-## Повтор обучения и обновление сервисов
+## Retraining and updating services
 
-Текущий проект на ВМ: `/home/ubuntu/ecom`, секреты: `/home/ubuntu/ecom-secrets`.
-Версии образа и модели — в `.secrets/release.env` и [отчёте](report.md).
+On the VM, the project is in `/home/ubuntu/ecom` and secrets are in `/home/ubuntu/ecom-secrets`. Image and model versions are recorded in `.secrets/release.env` and the [report](report.md).
 
-Проектный ClearML запускается на ВМ из каталога проекта:
+Start the project's ClearML instance from the project directory on the VM.
 
 ```bash
 sudo docker compose --env-file ../ecom-secrets/clearml.env \
   -f mlops/clearml/docker-compose.yaml up -d
 ```
 
-`clearml.env` содержит собственные случайные `CLEARML_API_ACCESS_KEY` и
-`CLEARML_API_SECRET_KEY`, заданные серверу. При восстановлении используются прежние значения.
-Для повторного pipeline на ПК с открытым туннелем:
+Set `CLEARML_API_ACCESS_KEY` and `CLEARML_API_SECRET_KEY` in `clearml.env` to the random credentials configured on the server. Use the original values for recovery. To rerun the pipeline locally, open the tunnel and run
 
 ```bash
 set -a
@@ -60,10 +51,9 @@ PYTHONPATH="$PWD" uv run python -m mlops.clearml.clearml_pipeline \
   --processed-manifest Reznik_Vasilii_project/processed_data/f21822b6eef45530/manifest.json
 ```
 
-SDK env: API/Web/Files на `127.0.0.1:18008/18080/18081`, credentials сервера.
+Point the SDK API, web, and files endpoints at `127.0.0.1` on ports 18008, 18080, and 18081, respectively, and use the server credentials.
 
-После изменения кода DAG/подготовки требуется пересборка Airflow и замена контейнера
-(команды на ВМ, из `/home/ubuntu/ecom`):
+After changing the DAG or preprocessing code, rebuild Airflow and replace the container. Run these commands on the VM from `/home/ubuntu/ecom`.
 
 ```bash
 sudo docker compose --env-file ../ecom-secrets/services.env \
@@ -72,62 +62,32 @@ sudo docker compose --env-file ../ecom-secrets/services.env \
   -f mlops/airflow/docker-compose.yaml up -d --no-deps --force-recreate airflow
 ```
 
-БД и Fernet key сохраняются. Обычное обновление выполняется без `down -v`.
-Для новой модели согласованно меняются `MODEL_VERSION` и `MODEL_MANIFEST_KEY`,
-затем выполняется deploy Compose из README. Старые модельные volumes позволяют откат.
+Keep the database and Fernet key. Routine updates avoid `down -v`. To deploy a new model, update `MODEL_VERSION` and `MODEL_MANIFEST_KEY` together, then follow the Compose deployment in the README. Previous model volumes support rollback.
 
-## Резервные копии
+## Backups
 
-При ошибке Alloy `invalid character '\\x00'` от Docker daemon сначала сохраняется
-повреждённый журнал из `docker inspect --format '{{.LogPath}}' ecom-api` вне Git,
-затем выполняется `compose up -d --no-deps --force-recreate --wait api` с текущими
-env релиза. Активный Docker-журнал и volumes сохраняются без ручного изменения.
-После восстановления выполняется `scripts.verify_monitoring`.
+If Alloy reports `invalid character '\\x00'` from the Docker daemon, locate the damaged log with `docker inspect --format '{{.LogPath}}' ecom-api` and save a copy outside Git. Run `compose up -d --no-deps --force-recreate --wait api` with the current release environment. Leave the active Docker log and volumes intact. After recovery, run `scripts.verify_monitoring`.
 
-На ПК сохранены `.artifacts/backups/airflow.sql.gz` и
-`.artifacts/backups/clearml-volumes.tar.gz`, права 600. Первый — `pg_dump` БД Airflow;
-второй — архив volumes остановленного ClearML: `mongo/`, `elastic/`, `redis/`, `files/`.
-Целостность gzip и восстановление в пустые volumes на существующей ВМ проверены:
-[протокол](evidence/backup-restore.json). Создание новой ВМ не тестировалось.
+The workstation holds `.artifacts/backups/airflow.sql.gz` (an Airflow `pg_dump`) and `.artifacts/backups/clearml-volumes.tar.gz` (the stopped ClearML volumes `mongo/`, `elastic/`, `redis/`, and `files/`). Both use mode 600. The gzip integrity check and restore into empty volumes on the existing VM passed. Fresh VM provisioning was outside the test. [Restore record](evidence/backup-restore.json).
 
-Архивы содержат приватные данные сервисов. Резервная копия `.secrets/` также
-хранится в приватном хранилище: без исходного Fernet key Airflow не расшифрует Connection.
-CSV, processed и модель доступны в S3; Docker-образ сохранён локально в
-`.artifacts/ecom-image.tar.gz`. Эти файлы исключены из Git.
+The archives contain private service data. Back up `.secrets/` in private storage as well. Airflow needs the original Fernet key to decrypt its Connection. CSV files, processed data, and the model are in S3. The local Docker image archive is `.artifacts/ecom-image.tar.gz`. Git excludes these files.
 
-Порядок восстановления на **новой ВМ с пустыми volumes**:
+To restore on a **new VM with empty volumes**, follow these steps.
 
-1. Доставка проекта, приватных env и архивов по SSH с сохранением версий образов.
-2. Создание остановленных контейнеров ClearML через `compose create`.
-   Архив распаковывается в volumes `ecom-clearml_mongo`, `ecom-clearml_elastic`,
-   `ecom-clearml_redis`, `ecom-clearml_files`, смонтированные соответственно как
+1. Transfer the project, private environment files, and archives over SSH, preserving image versions.
+2. Create stopped ClearML containers with `compose create`. Extract the archive into volumes `ecom-clearml_mongo`, `ecom-clearml_elastic`, `ecom-clearml_redis`, and `ecom-clearml_files`, mounted respectively at
    `/restore/mongo`, `/restore/elastic`, `/restore/redis`, `/restore/files`.
-   Команда распаковки внутри вспомогательного контейнера: `tar -xzf /backup/clearml-volumes.tar.gz -C /restore`.
-   Затем выполняются запуск ClearML и проверка задач из отчёта. Fileserver и
-   webserver ожидают успешный healthcheck API; его готовность обязательна.
-3. Запуск только PostgreSQL Airflow, ожидание readiness и импорт dump
-   через `gzip -dc airflow.sql.gz | docker compose ... exec -T postgres psql -v ON_ERROR_STOP=1 -U airflow -d airflow`.
-   Затем выполняются запуск Airflow с прежним Fernet key и проверка DAG/Connections.
-4. Загрузка Docker-образа через `docker load`, запуск инференса и мониторинга
-   по README; model-init скачает согласованную модель из S3.
-5. Повтор smoke и проверки мониторинга. При восстановлении существующих volumes
-   сначала требуется отдельная резервная копия; описанный порядок рассчитан на пустые БД.
+   Run `tar -xzf /backup/clearml-volumes.tar.gz -C /restore` inside the helper container. Start ClearML and verify the tasks listed in the report. The fileserver and webserver wait for the API health check to pass.
+3. Start only the Airflow PostgreSQL service, wait for readiness, and import the dump with `gzip -dc airflow.sql.gz | docker compose ... exec -T postgres psql -v ON_ERROR_STOP=1 -U airflow -d airflow`. Start Airflow with its original Fernet key and verify the DAG and Connections.
+4. Load the Docker image with `docker load` and start inference and monitoring as described in the README. The model-init service downloads the matching model from S3.
+5. Repeat the smoke and monitoring checks. Back up existing volumes separately before restoring them. This procedure assumes empty databases.
 
-## Отдельный SSH-ключ CI
+## Dedicated CI SSH key
 
-Ключ пользователя `ubuntu` действует до 05.11.2026 23:59:59 по Белграду
-(22:59:59 UTC). На ВМ с часовым поясом `Etc/UTC` запись имеет параметры
-`restrict,expiry-time="20261105225959"`. OpenSSH этой ВМ принимает время
-в системном часовом поясе без суффикса `Z`. `restrict` запрещает перенаправление
-портов, agent/X11 forwarding, PTY и пользовательский rc; команды deploy разрешены.
-Вход и запрет forwarding проверены: [протокол и fingerprint](evidence/ci-ssh-key.json).
+The `ubuntu` key was valid until November 5, 2026 at 23:59:59 Belgrade time (22:59:59 UTC). On the VM, which uses `Etc/UTC`, its entry sets `restrict,expiry-time="20261105225959"`. The VM's OpenSSH accepts system-local time without a `Z` suffix. The `restrict` option disables port, agent, and X11 forwarding, PTY allocation, and user rc files while allowing deployment commands. Login and the forwarding restriction were verified. [Test record and fingerprint](evidence/ci-ssh-key.json).
 
-Закрытый ключ находится только в `.secrets/ci_deploy_key` и CI Variable
-`SSH_PRIVATE_KEY_B64` (masked, hidden, protected). Для досрочного отзыва из
-`~ubuntu/.ssh/authorized_keys` удаляется только строка с указанным fingerprint/comment
-`ecom-gitlab-ci-deploy`, затем удаляется эта переменная GitLab. Перевыдача ВМ
-не продлевает срок действия ключа.
+The private key is stored only in `.secrets/ci_deploy_key` and the masked, hidden, protected `SSH_PRIVATE_KEY_B64` CI variable. To revoke the key early, remove only its matching fingerprint/comment entry (`ecom-gitlab-ci-deploy`) from `~ubuntu/.ssh/authorized_keys`, then delete the GitLab variable. VM renewal does not extend key validity.
 
 ## Kubernetes
 
-Команды port-forward, адреса, Secrets, квоты и восстановление — в [kubernetes.md](kubernetes.md).
+See the [Kubernetes guide](kubernetes.md) for port forwarding, addresses, Secrets, quotas, and recovery.

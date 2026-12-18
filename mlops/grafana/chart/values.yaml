@@ -1,4 +1,4 @@
-# Имена Secret и сервиса относятся к текущему namespace.
+# Secret and service names refer to the current namespace.
 apiService: ecom
 grafanaSecret: ecom-grafana
 components:

@@ -1,4 +1,4 @@
-"""Внешний контракт API."""
+"""Public API contract."""
 
 from pydantic import BaseModel, Field
 

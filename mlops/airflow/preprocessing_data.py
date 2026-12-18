@@ -1,4 +1,4 @@
-"""S3 raw → проверенная версия processed; XCom содержит только ссылки."""
+"""Validate raw S3 data and publish processed data. Pass references through XCom."""
 
 import os
 import tempfile
@@ -47,7 +47,7 @@ def preprocessing_data() -> None:
             result = upload_directory(
                 root / "processed", f"{PREFIX}/processed_data/{manifest['version']}"
             )
-            print("Обработка завершена:", manifest["splits"])
+            print("Preprocessing complete:", manifest["splits"])
             return result
 
     prepare_from_s3()

@@ -1,1 +1,1 @@
-"""Команды загрузки и проверки артефактов."""
+"""Commands for uploading and verifying artifacts."""

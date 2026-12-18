@@ -1,5 +1,5 @@
 #!/bin/sh
-# Закреплённые CLI для Kubernetes 1.32; контрольные суммы официальных релизов.
+# Pinned CLIs for Kubernetes 1.32 with official release checksums.
 set -eu
 TOOLS_DIR=${TOOLS_DIR:-.artifacts/bin}
 mkdir -p "$TOOLS_DIR"

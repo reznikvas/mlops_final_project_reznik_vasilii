@@ -1,4 +1,4 @@
-"""Загрузить четыре исходных CSV и manifest, не меняя источники."""
+"""Upload the four source CSV files and manifest while preserving the originals."""
 
 import argparse
 import hashlib
@@ -30,7 +30,7 @@ def main() -> None:
     bucket = os.environ["S3_BUCKET"]
     for name in RAW_FILES:
         s3.upload_file(str(args.directory / name), bucket, f"{key}/{name}")
-        print("Загружен", name, flush=True)
+        print("Uploaded", name, flush=True)
     manifest = {"version": version, "schema_version": "1", "files": files}
     s3.put_object(
         Bucket=bucket,

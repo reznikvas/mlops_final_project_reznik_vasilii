@@ -1,4 +1,4 @@
-"""Остановка Deployment: firing → новый Pod, S3-init → resolved."""
+"""Verify alert firing and recovery after Pod replacement and S3 initialization."""
 
 import argparse
 import json
@@ -39,12 +39,12 @@ def main() -> None:
             if fired == expected:
                 return values
             time.sleep(5)
-        raise AssertionError("Не достигнуто ожидаемое состояние алерта")
+        raise AssertionError("Expected alert state was not reached")
 
     deployment = json.loads(kube("get", "deployment/ecom", "-o", "json"))
     replicas = deployment["spec"]["replicas"]
     if replicas != 1 or deployment["status"].get("availableReplicas") != 1:
-        raise ValueError("Проверка требует одну готовую реплику ecom")
+        raise ValueError("The check requires one ready ecom replica")
     old = json.loads(kube("get", "pods", "-l", "app=ecom", "-o", "json"))["items"][0]
     alerts(False)
     report: dict[str, Any] = {
@@ -71,7 +71,7 @@ def main() -> None:
     ).strip()
     report["image"] = pod["spec"]["containers"][0]["image"]
     write_json(args.output, report)
-    print("Kubernetes: firing → новый Pod и загрузка S3 → resolved")
+    print("Alert fired, the new Pod loaded the model from S3, and the alert resolved")
 
 
 if __name__ == "__main__":

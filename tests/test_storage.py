@@ -1,4 +1,4 @@
-"""Повреждённые артефакты отклоняются до десериализации."""
+"""Verify that corrupt artifacts are rejected before deserialization."""
 
 import json
 from pathlib import Path
@@ -19,7 +19,7 @@ def test_bad_checksum_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         "files": {"ranker.pkl": {"sha256": "0" * 64}},
     }
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
-    with pytest.raises(ValueError, match="целостность"):
+    with pytest.raises(ValueError, match="integrity"):
         ModelBundle(tmp_path)
 
 
@@ -32,5 +32,5 @@ def test_wrong_release_rejected(
             {"schema_version": "1", "features": FEATURES, "version": "different"}
         )
     )
-    with pytest.raises(ValueError, match="Версия"):
+    with pytest.raises(ValueError, match="version"):
         ModelBundle(tmp_path)

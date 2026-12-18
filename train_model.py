@@ -1,4 +1,4 @@
-"""Локальное воспроизводимое сравнение трёх конфигураций CatBoost."""
+"""Compare three CatBoost configurations reproducibly on the local machine."""
 
 import argparse
 from pathlib import Path

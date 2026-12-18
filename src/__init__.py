@@ -1,1 +1,1 @@
-"""Сервис оценки вероятности покупки."""
+"""Purchase probability estimation service."""

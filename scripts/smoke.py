@@ -1,4 +1,4 @@
-"""Реальная HTTP-проверка контракта; результат без секретов."""
+"""Check the live HTTP contract and record results without secrets."""
 
 import argparse
 from datetime import UTC, datetime
@@ -40,7 +40,7 @@ def main() -> None:
     write_json(
         args.output, {"checked_at": datetime.now(UTC).isoformat(), "results": results}
     )
-    print("HTTP-проверки пройдены:", len(results))
+    print("HTTP checks passed:", len(results))
 
 
 if __name__ == "__main__":

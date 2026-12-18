@@ -1,4 +1,4 @@
-"""Контракт V2, границы тензора и совместимость GET без внешних сервисов."""
+"""Test the V2 contract, tensor bounds, and GET support without external services."""
 
 from typing import Any
 

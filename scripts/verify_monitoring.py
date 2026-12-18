@@ -1,4 +1,4 @@
-"""Реальный трафик и проверка Prometheus, Loki и Grafana через туннели."""
+"""Generate live traffic and verify Prometheus, Loki, and Grafana through tunnels."""
 
 import argparse
 import time
@@ -58,7 +58,7 @@ def main() -> None:
         )
         response.raise_for_status()
         logs = response.json()["data"]["result"]
-        assert logs, "В Loki нет реальных логов прогнозов"
+        assert logs, "Loki has no prediction logs from live requests"
         report["loki"] = logs
         response = client.get(
             args.grafana + "/api/dashboards/uid/ecom",
@@ -70,7 +70,7 @@ def main() -> None:
             "panels": len(response.json()["dashboard"]["panels"]),
         }
     write_json(args.output, report)
-    print("Prometheus, Loki и Grafana проверены на реальном трафике")
+    print("Verified Prometheus, Loki, and Grafana with live traffic")
 
 
 if __name__ == "__main__":

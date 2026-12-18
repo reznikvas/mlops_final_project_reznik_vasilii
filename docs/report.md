@@ -1,78 +1,57 @@
-# Итог проверки, 06.10.2026
+# Verification results, October 6, 2026
 
-Проверена цепочка S3 raw → Airflow → S3 processed → ClearML → S3 model →
-инференс на ВМ/Kubernetes → мониторинг и восстановление.
-[Pipeline №11202](https://mlops.gitlab.yandexcloud.net/s87443/mlops_final_project_reznik_vasilii/-/pipelines/11202):
-все 8 jobs успешны; на ВМ и в Kubernetes развёрнута одна пара image/model.
-Результаты по требованиям и ссылки на протоколы — в [чек-листе](checklist.md).
+Verification covered raw data in S3, Airflow preprocessing, processed data in S3, ClearML training, model publication to S3, inference on the VM and Kubernetes, monitoring, and recovery.
+[Pipeline 11202](https://mlops.gitlab.yandexcloud.net/s87443/mlops_final_project_reznik_vasilii/-/pipelines/11202):
+All eight jobs succeeded. The VM and Kubernetes used the same image and model pair. The [checklist](checklist.md) links each requirement to its verification record.
 
-## Финальные версии
+## Final versions
 
-Ключи ниже находятся в выданном бакете под префиксом `Reznik_Vasilii_project`.
-Имя фактического бакета хранится в приватном `.secrets/s3.env`.
+The following keys are under `Reznik_Vasilii_project` in the assigned bucket. The bucket name is stored in the private `.secrets/s3.env` file.
 
-| Артефакт | Ключ / версия |
+| Artifact | Key or version |
 |---|---|
 | Raw | `raw_data/f4004d11b391910d/manifest.json` |
 | Processed | `processed_data/f21822b6eef45530/manifest.json` |
-| Модель и lookup | `models/f21822b6eef45530-9b2c1d2a64cd/manifest.json` |
-| Финальный ClearML controller | `2ae6bc87719e4e62a57f6584a0484fdc` |
-| Финальные Airflow runs | `ecom-final-20261005`, `ecom-final-replay-20261005` |
-| Исходный локальный образ | `ecom-purchase:local`; сравнение в `evidence/image-transfer.json` |
-| Текущий образ ВМ и Kubernetes из GitLab CI | Digest `sha256:09299a8ddb1307c0249f3095c1d71de63f0a9bf73df21b7b391649984fe56a28`; `evidence/registry-image.json` |
+| Model and lookup table | `models/f21822b6eef45530-9b2c1d2a64cd/manifest.json` |
+| Final ClearML controller | `2ae6bc87719e4e62a57f6584a0484fdc` |
+| Final Airflow runs | `ecom-final-20261005`, `ecom-final-replay-20261005` |
+| Original local image | `ecom-purchase:local`, compared in `evidence/image-transfer.json` |
+| GitLab CI image deployed on the VM and Kubernetes | Digest `sha256:09299a8ddb1307c0249f3095c1d71de63f0a9bf73df21b7b391649984fe56a28`, recorded in `evidence/registry-image.json` |
 
-## Данные и качество
+## Data and model quality
 
-Проверены 4 полных CSV. Обе части свойств содержат суммарно 20 275 902 строки.
-После удаления 460 точных дублей осталось 2 755 641 событие; в дереве 1669 категорий.
-Исторический каталог содержит 382 599 товаров. Исключены 173 282 просмотра товаров,
-неизвестных на дату снимка. Срезов по размеру для обучения не применялось.
+Verification covered all four complete CSV files. The two property files contain 20,275,902 rows in total. Removing 460 exact duplicates left 2,755,641 events. The tree contains 1,669 categories. The historical catalog contains 382,599 items. Preprocessing excluded 173,282 views of items unknown at the snapshot date. Training used all eligible rows.
 
-| Выборка | Просмотры | Покупки | Доля покупок |
+| Split | Views | Purchases | Purchase rate |
 |---|---:|---:|---:|
-| Train | 1 029 905 | 14 100 | 0,013691 |
-| Validation | 460 232 | 5 463 | 0,011870 |
-| Test | 404 873 | 4 533 | 0,011196 |
+| Train | 1,029,905 | 14,100 | 0.013691 |
+| Validation | 460,232 | 5,463 | 0.011870 |
+| Test | 404,873 | 4,533 | 0.011196 |
 
-Победитель выбран по validation Average Precision: **0,0293304**.
-Параметры всех трёх моделей, seed, библиотеки и контрольные суммы — в
-[manifest модели](evidence/model-manifest.json).
+The winning model achieved validation Average Precision of **0.0293304**. The [model manifest](evidence/model-manifest.json) records the parameters for all three models, seed, library versions, and checksums.
 
-| Метрика test | Модель | Константный baseline |
+| Test metric | Model | Constant baseline |
 |---|---:|---:|
-| Average Precision | 0,0243904 | 0,0111961 |
-| Log loss | 0,0594907 | 0,0616738 |
-| Brier | 0,0110212 | 0,0110770 |
+| Average Precision | 0.0243904 | 0.0111961 |
+| Log loss | 0.0594907 | 0.0616738 |
+| Brier | 0.0110212 | 0.0110770 |
 
-Baseline использует частоту покупки на train. Улучшение есть, но абсолютная AP
-невысока. На графике калибровки верхние интервалы переоценивают вероятность покупки.
-Test используется только для финальной оценки.
-[PR-кривая и калибровка](evidence/offline-quality.png) построены на test.
+The baseline uses the training purchase rate. The model improves on the baseline, although its absolute AP remains low. In the upper calibration bins, the model overestimates purchase probability. The test set was reserved for final evaluation, including the [precision-recall and calibration curves](https://github.com/reznikvas/mlops_final_project_reznik_vasilii/blob/91a81f8c003e6302b1fc0f2a036813dbd5acda4d/docs/evidence/offline-quality.png).
 
-Модель использует исторический неизменный каталог без персонализации. Это базовый
-вариант для согласованности train/serving и исключения будущих признаков.
-Данные 2015 года, неизвестные товары и устаревание снимка ограничивают применение
-на современном трафике. Мониторинг score не заменяет измерение качества по исходам.
+The model uses a fixed historical catalog without personalization. This keeps training and serving consistent and prevents future information from entering features. The 2015 data, unknown items, and aging snapshot limit applicability to current traffic. Measuring quality on live traffic requires observed outcomes in addition to score monitoring.
 
-## Дополнительные результаты
+## Additional results
 
-- 29 unit-тестов и ruff/black/mypy — без ошибок; сохранён upstream
-  DeprecationWarning Starlette/AnyIO. [Результаты CI](evidence/ci-tests.json).
-- Прогноз для `356475,14,3`: **0,014421234235027114**. По 11 HTTP-сценариев V2
-  на ПК, ВМ и Kubernetes: [ПК](evidence/local-v2.json), [ВМ](evidence/vm-v2.json),
+- All 29 unit tests and the ruff, black, and mypy checks passed. Starlette/AnyIO emitted an upstream DeprecationWarning. [CI results](evidence/ci-tests.json).
+- The prediction for `356475,14,3` was **0.014421234235027114**. Eleven V2 HTTP scenarios ran in each environment: [workstation](evidence/local-v2.json), [VM](evidence/vm-v2.json),
   [Kubernetes](evidence/k8s-api.json).
-- Airflow/ClearML восстановлены в пустые volumes на существующей ВМ:
-  5 DAG runs, 12 completed задач, Fernet Connection и SHA256 четырёх артефактов.
-  [Протокол](evidence/backup-restore.json). Временные контейнеры и volumes удалены.
+- Airflow and ClearML were restored into empty volumes on the existing VM. Verification covered five DAG runs, 12 completed tasks, the Fernet-encrypted Connection, and SHA256 checksums for four artifacts. Temporary containers and volumes were removed. [Restore record](evidence/backup-restore.json).
 
-## Ограничения
+## Limitations
 
-- Фиксированный каталог 2015 года без персонализации; неизвестные товары дают 404.
-  Онлайн-качество без фактических покупок не измеряется.
-- Одна реплика Kubernetes, Recreate с перерывом, доступ через port-forward;
-  нет HA, публичного ingress, TLS/API-auth и промышленного SLA.
-- Алерты доступны в Prometheus/Grafana; внешняя рассылка не настроена.
-- TTL ВМ — 5 часов. Резервные копии сохранены вне ВМ; восстановление проверено
-  на существующей ВМ, создание новой ВМ отдельно не тестировалось.
+- The fixed 2015 catalog lacks personalization. Unknown items return 404. Online quality measurement requires actual purchase outcomes.
+- Kubernetes uses one replica, Recreate updates with downtime, and port forwarding. The deployment lacks high availability, public ingress, TLS, API authentication, and a production SLA.
+- Alerts appear in Prometheus and Grafana. External notifications are disabled.
+- The VM expires after five hours. Backups are stored off the VM. Restoration was verified on the existing VM. Provisioning a new VM was outside the test.
 
-Доступы, обновление и восстановление: [operations.md](operations.md).
+See the [operations guide](operations.md) for access, updates, and recovery.

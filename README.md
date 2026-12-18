@@ -1,77 +1,56 @@
-# E-commerce: вероятность покупки
+# E-commerce purchase probability
 
-Сервис оценивает вероятность покупки товара тем же посетителем в течение 24 часов
-после просмотра. Вход: `itemid`, час UTC, день недели (0 — понедельник).
-Выход: `purchase_probability` из `CatBoostClassifier.predict_proba` и версия модели.
-Это оценка по товару и времени, без персональных признаков посетителя.
+The service estimates the probability that a visitor will purchase an item within 24 hours of viewing it. Supply the `itemid`, hour in UTC, and day of the week (0 = Monday). The response includes `purchase_probability` from `CatBoostClassifier.predict_proba` and the model version. The estimate uses item and time features and excludes personal visitor attributes.
 
-Test AP **0,0243904**, baseline **0,0111961**. На ВМ и в Kubernetes проверены
-инференс, мониторинг и восстановление. [Pipeline №11202](https://mlops.gitlab.yandexcloud.net/s87443/mlops_final_project_reznik_vasilii/-/pipelines/11202): 8 jobs **success**.
+Test AP was **0.0243904**, with a baseline of **0.0111961**. Inference, monitoring, and recovery were verified on the VM and in Kubernetes. All eight jobs succeeded in [pipeline 11202](https://mlops.gitlab.yandexcloud.net/s87443/mlops_final_project_reznik_vasilii/-/pipelines/11202).
 
-[Результаты и версии](docs/report.md) · [Чек-лист](docs/checklist.md) ·
-[Эксплуатация](docs/operations.md) · [Kubernetes](docs/kubernetes.md) ·
-[Репозиторий](docs/submission.md). Протоколы и скриншоты — в [docs/evidence](docs/evidence).
+[Results and versions](docs/report.md) · [Checklist](docs/checklist.md) · [Operations](docs/operations.md) · [Kubernetes](docs/kubernetes.md) · [Repository](docs/submission.md). See [docs/evidence](docs/evidence) for logs and screenshots. English messages in the archived logs and API responses are translations of the original records in the `RU` branch.
 
-## Структура
+## Repository layout
 
-| Каталог / файл | Назначение |
+| Directory or file | Purpose |
 |---|---|
-| `src/data.py`, `src/features.py` | Валидация, target, временное разбиение, единые признаки |
-| `src/training.py` | Три конфигурации CatBoost, выбор по validation AP |
-| `src/storage.py`, `src/loaded_models.py` | S3, SHA256, однократная загрузка модели |
-| `src/main.py`, `src/schema.py`, `src/v2.py` | FastAPI, прежний API и HTTP V2, логи, метрики |
-| `tests/` | Изолированные unit-тесты |
+| `src/data.py`, `src/features.py` | Validation, target construction, temporal splits, shared features |
+| `src/training.py` | Three CatBoost configurations, selected by validation AP |
+| `src/storage.py`, `src/loaded_models.py` | S3, SHA256 verification, one-time model loading |
+| `src/main.py`, `src/schema.py`, `src/v2.py` | FastAPI, legacy API and HTTP V2, logs and metrics |
+| `tests/` | Isolated unit tests |
 | `mlops/airflow/` | Airflow 2.11, DAG S3 → S3 |
-| `mlops/clearml/` | Эксперименты и выбор модели в ClearML |
-| `mlops/deploy/`, `mlops/grafana/` | Инференс, мониторинг и дашборд |
-| `mlops/deploy/k8s/`, `mlops/grafana/chart/` | Kubernetes Deployment/Service и Helm-chart мониторинга |
-| `scripts/` | Загрузка данных и модели, доставка из CI |
+| `mlops/clearml/` | ClearML experiments and model selection |
+| `mlops/deploy/`, `mlops/grafana/` | Inference, monitoring, and dashboard |
+| `mlops/deploy/k8s/`, `mlops/grafana/chart/` | Kubernetes Deployment and Service, Helm monitoring chart |
+| `scripts/` | Data and model transfers, deployment from CI |
 
-## Окружение и проверки
+## Environment and checks
 
-Python 3.12.13, uv; версии зависимостей закреплены в `uv.lock` и `requirements.txt`.
-`requirements.txt` содержит runtime; инструменты качества — группа `dev` в lockfile.
+The project uses Python 3.12.13 and uv. Dependency versions are pinned in `uv.lock` and `requirements.txt`. The latter lists runtime packages. Code quality tools belong to the lockfile's `dev` group.
 
 ```bash
 uv venv --python 3.12.13 .venv
 uv sync --frozen
-# Альтернатива для runtime: uv pip install -r requirements.txt
+# Alternative runtime installation: uv pip install -r requirements.txt
 uv run --no-sync ruff check .
 uv run --no-sync black --check --workers 1 .
 uv run --no-sync mypy
 uv run --no-sync pytest
 ```
 
-При отсутствии доступа к общему кэшу uv используется `UV_CACHE_DIR=.cache/uv`.
-Unit-тесты не требуют S3, Airflow, ClearML или файла обученной модели.
+If the shared uv cache is inaccessible, set `UV_CACHE_DIR=.cache/uv`. Unit tests run independently of S3, Airflow, ClearML, and trained model files.
 
-## Данные и постановка
+## Data and prediction task
 
-Четыре исходных файла RetailRocket: `events.csv`, `category_tree.csv`,
-`item_properties_part1.csv`, `item_properties_part2.csv`. Две части свойств объединяются.
-Сырые данные не хранятся в этом Git-репозитории.
+The four RetailRocket source files are `events.csv`, `category_tree.csv`, `item_properties_part1.csv`, and `item_properties_part2.csv`. Preprocessing combines both item property files. Raw data is stored outside Git.
 
-Один уникальный просмотр — одна строка. Target = 1 при покупке того же товара
-тем же посетителем **строго после** просмотра и в пределах 24 часов.
-Последние 24 часа наблюдений исключены. `merge_asof` находит ближайшую покупку
-без размножения строк.
+Each unique view contributes one row. Its target is 1 if the same visitor buys the same item **strictly after** the view and within 24 hours. Preprocessing excludes the last 24 hours of observations. `merge_asof` finds the next purchase without duplicating rows.
 
-Первые 20% временного диапазона — история для признаков; 20–60% — train,
-60–80% — validation, 80–100% — test. Перед границами train/validation исключаются
-24 часа, чтобы окна target не пересекали следующую выборку. Seed: 42.
+The first 20% of the time span supplies feature history. Training covers 20–60%, validation 60–80%, and test 80–100%. A 24-hour gap at the end of training and validation keeps target windows within each split. The seed is 42.
 
-Общий для обучения и API снимок фиксируется **до train**. Признаки: `views`,
-`purchases`, `ctr`, `hour`, `weekday`, `categoryid`, `available`. Свойства выбираются
-по timestamp из обеих частей; неизвестная категория/доступность — -1.
-`ctr` — отношение исторических покупок к просмотрам, а не вероятность API.
-Товары вне снимка исключены из offline-оценки и дают 404 в API; каталог не обновляется.
+Training and the API share a snapshot frozen **before training**. Features are `views`, `purchases`, `ctr`, `hour`, `weekday`, `categoryid`, and `available`. Properties are selected by timestamp across both input files. Unknown categories and availability use -1. `ctr` measures historical purchases per view. The API returns the model's probability. The catalog is static. Items outside the snapshot are excluded from offline evaluation and return HTTP 404.
 
-Три конфигурации сравниваются по validation **Average Precision** (AP): PR-метрика
-подходит для редких покупок. Test используется только для финальной оценки
-победителя: AP, log loss, Brier и калибровка. Baseline — частота покупок на train.
+Three configurations compete on validation **Average Precision** (AP), a precision-recall metric suited to rare purchases. Only the winner is evaluated on the test set, using AP, log loss, Brier score, and calibration. The baseline is the training purchase rate.
 
 ```bash
-uv run python prepare_features.py --raw /путь/к/четырём/csv
+uv run python prepare_features.py --raw /path/to/four/csv/files
 uv run python train_model.py
 uv run python main.py
 curl -f http://127.0.0.1:32000/health
@@ -79,58 +58,45 @@ curl -f http://127.0.0.1:32000/docs
 curl -f 'http://127.0.0.1:32000/predict_purchase?itemid=356475&hour=14&weekday=3'
 ```
 
-## S3 и происхождение артефактов
+## S3 and artifact provenance
 
-Файл `.secrets/s3.env` содержит `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
-`S3_BUCKET` (фактически выданный бакет), `S3_ENDPOINT_URL`, `AWS_DEFAULT_REGION`.
-Права каталога 700, файлов 600. Префикс `Reznik_Vasilii_project` находится **внутри** бакета.
+Store `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_BUCKET` (the assigned bucket), `S3_ENDPOINT_URL`, and `AWS_DEFAULT_REGION` in `.secrets/s3.env`. Set directory permissions to 700 and file permissions to 600. The `Reznik_Vasilii_project` prefix is **inside** the bucket.
 
 ```bash
 set -a
 . .secrets/s3.env
 set +a
-uv run python -m scripts.upload_raw /путь/к/четырём/csv
+uv run python -m scripts.upload_raw /path/to/four/csv/files
 uv run python prepare_features.py --raw-manifest "$RAW_MANIFEST_KEY" --upload
 uv run python train_model.py --upload
 ```
 
-Выведенный ключ manifest задаётся в `RAW_MANIFEST_KEY`. Под проектным префиксом:
+Set `RAW_MANIFEST_KEY` to the manifest key printed by the upload. The project prefix contains
 `raw_data/<version>/`, `processed_data/<version>/`, `models/<version>/`.
-Manifest публикуется последним: SHA256, схема, параметры, происхождение и границы
-выборок. Версия processed зависит от входов, рецепта, кода и библиотек.
-При скачивании проверяются SHA256; модель `ranker.pkl` и lookup загружаются одной
-версией до готовности API. Pickle допустим только из доверенного проектного S3.
+The manifest is published last and records SHA256 checksums, schema, parameters, provenance, and split boundaries. The processed version depends on the inputs, recipe, code, and libraries. Downloads are verified by SHA256. The API becomes ready after loading matching versions of `ranker.pkl` and the lookup table. Load pickle files only from trusted project S3 storage.
 
 ## Airflow
 
 Airflow **2.11.0**, LocalExecutor, PostgreSQL.
-Файл `.secrets/services.env` содержит: `AIRFLOW_DB_PASSWORD`, `AIRFLOW_FERNET_KEY`
-(Fernet, 32 случайных байта в urlsafe base64), `AIRFLOW_WEB_SECRET`, `GRAFANA_PASSWORD`.
+Set `AIRFLOW_DB_PASSWORD`, `AIRFLOW_FERNET_KEY` (32 random bytes encoded in URL-safe base64), `AIRFLOW_WEB_SECRET`, and `GRAFANA_PASSWORD` in `.secrets/services.env`.
 
 ```bash
 docker compose --env-file .secrets/services.env -f mlops/airflow/docker-compose.yaml up -d --build
 docker compose --env-file .secrets/services.env -f mlops/airflow/docker-compose.yaml exec airflow airflow dags list
 ```
 
-Интерфейс: `127.0.0.1:8082`; доступ к ВМ выполняется через SSH-туннель.
-Standalone создаёт пользователя admin; пароль хранится внутри контейнера в
-`/opt/airflow/standalone_admin_password.txt` и исключён из отчётов.
-Для S3 требуется Connection `ecom_s3` (тип aws): login = Access Key, password = Secret Key,
-extra = JSON с `endpoint_url` и `bucket`. Секрет шифруется Fernet в PostgreSQL.
-Возможен `airflow connections import` из временного файла с правами 600;
-перед импортом владельцем файла назначается UID 50000, после импорта файл удаляется.
+Access the UI at `127.0.0.1:8082` through an SSH tunnel to the VM. Standalone creates the admin user and stores the password inside the container at `/opt/airflow/standalone_admin_password.txt`. Reports omit the password. Configure an AWS connection named `ecom_s3` with the access key as login, the secret key as password, and a JSON extra containing `endpoint_url` and `bucket`. Fernet encrypts the secret in PostgreSQL. To use `airflow connections import`, assign the temporary file to UID 50000, set mode 600, and delete it after import.
 
 ```bash
 docker compose --env-file .secrets/services.env -f mlops/airflow/docker-compose.yaml exec airflow \
   airflow dags trigger preprocessing_data --conf "{\"raw_manifest\":\"$RAW_MANIFEST_KEY\"}"
 ```
 
-DAG: S3 raw → валидация → `src.data.prepare` → S3 processed и manifest.
-XCom содержит ключ manifest. Один активный run; те же входы дают тот же префикс.
+The DAG reads raw data from S3, validates it, calls `src.data.prepare`, and writes processed data and its manifest to S3. XCom carries the manifest key. One run can be active at a time. Identical inputs produce the same prefix.
 
 ## ClearML
 
-Адреса сервера и SDK credentials задаются в `~/clearml.conf` либо через переменные
+Configure server addresses and SDK credentials in `~/clearml.conf` or set
 `CLEARML_API_HOST`, `CLEARML_WEB_HOST`, `CLEARML_FILES_HOST`,
 `CLEARML_API_ACCESS_KEY`, `CLEARML_API_SECRET_KEY`.
 
@@ -139,20 +105,15 @@ PYTHONPATH="$PWD" uv run python -m mlops.clearml.clearml_pipeline \
   --processed-manifest "$PROCESSED_MANIFEST_KEY"
 ```
 
-`PROCESSED_MANIFEST_KEY` — manifest успешного Airflow run. Из одной processed-версии
-обучаются три модели; победитель по validation AP оценивается на test и публикуется
-в S3 с lookup и manifest. [Local mode](https://clear.ml/docs/latest/docs/references/sdk/automation_controller_pipelinedecorator/)
-запускает шаги подпроцессами и регистрирует задачи на сервере; определение Git repo отключено.
-Запуск проектного ClearML — в [инструкции эксплуатации](docs/operations.md).
+Set `PROCESSED_MANIFEST_KEY` to the manifest from a successful Airflow run. Three models train on the same processed version. The winner by validation AP is evaluated on the test set and published to S3 with its lookup table and manifest. [Local mode](https://clear.ml/docs/latest/docs/references/sdk/automation_controller_pipelinedecorator/) runs steps in subprocesses and registers tasks on the server. Git repository detection is disabled. See the [operations guide](docs/operations.md) to start the project's ClearML instance.
 
-## Docker и ВМ
+## Docker and VM deployment
 
 ```bash
 DOCKER_BUILDKIT=1 docker build -t ecom-purchase:local .
 ```
 
-Файл `.secrets/release.env` содержит `APP_IMAGE`, `MODEL_VERSION`, `MODEL_MANIFEST_KEY`,
-`S3_ENV_FILE` (абсолютный путь удобнее). Пароль Grafana — в services.env.
+Set `APP_IMAGE`, `MODEL_VERSION`, `MODEL_MANIFEST_KEY`, and `S3_ENV_FILE` in `.secrets/release.env`. An absolute path is convenient for `S3_ENV_FILE`. The Grafana password is in services.env.
 
 ```bash
 docker compose --env-file .secrets/services.env --env-file .secrets/release.env \
@@ -161,9 +122,7 @@ curl -f http://127.0.0.1:8000/health
 curl -f 'http://127.0.0.1:8000/predict_purchase?itemid=356475&hour=14&weekday=3'
 ```
 
-`model-init` скачивает модель в volume её версии. API работает без root и S3-ключей,
-читает volume read-only, загружает модель один раз на процесс; до загрузки health = 503.
-Доставка образа без Registry:
+`model-init` downloads the model to a version-specific volume. The API runs as a non-root user without S3 keys, mounts the volume read-only, and loads the model once per process. Health returns 503 until loading completes. To transfer the image without a registry, run
 
 ```bash
 docker save ecom-purchase:local | gzip > .artifacts/ecom-image.tar.gz
@@ -171,22 +130,13 @@ scp .artifacts/ecom-image.tar.gz ubuntu@VM:/home/ubuntu/
 ssh ubuntu@VM 'gzip -dc ~/ecom-image.tar.gz | sudo docker load'
 ```
 
-Каталоги `mlops/deploy`, `mlops/grafana` и приватные env доставляются отдельно по SSH.
-Секреты хранятся вне каталога релиза. Откат выполняется выбором предыдущей пары
-`APP_IMAGE`/`MODEL_VERSION` и её manifest с повторным запуском `compose up`.
-Срок жизни учебной ВМ — 5 часов. Возобновление ресурсов доступно в учебном тренажёре.
+Transfer `mlops/deploy`, `mlops/grafana`, and private environment files separately over SSH. Keep secrets outside the release directory. To roll back, select the previous `APP_IMAGE` and `MODEL_VERSION` pair with its manifest and rerun `compose up`. The course VM expires after five hours. Renew resources in the course simulator.
 
-## Мониторинг и негативные проверки
+## Monitoring and failure checks
 
-`/metrics` экспортирует запросы/статусы, задержку, распределение вероятности и готовность.
-Prometheus опрашивает API каждые 10 с; Grafana использует dashboard `ecom`.
-Alloy отправляет stdout/stderr `ecom-api` в Loki: itemid, вероятность, версия модели;
-для ошибок — тип и статус. Itemid не используется в labels метрик.
+`/metrics` exports request counts by status, latency, the score distribution, and readiness. Prometheus scrapes the API every 10 seconds. Grafana uses the `ecom` dashboard. Alloy forwards `ecom-api` stdout/stderr to Loki, including item ID, probability, and model version for predictions, and type and status for errors. Metric labels exclude item IDs.
 
-Интерфейсы привязаны к loopback ВМ: Grafana 3000, Prometheus 9090, Loki 3100.
-Доступ через SSH `-L`. Пароль Grafana хранится в приватном env.
-Алерты Prometheus: недоступность 30 с, доля 5xx >5% одну минуту, p95 >1 с две минуты.
-Это эксплуатационные пороги, не критерии ML-качества. Внешняя рассылка не настроена.
+Grafana (3000), Prometheus (9090), and Loki (3100) bind to the VM loopback interface. Access them through SSH with `-L`. The Grafana password is stored in a private environment file. Prometheus alerts on 30 seconds of downtime, a 5xx rate above 5% for one minute, or p95 latency above one second for two minutes. These operational thresholds track service health. External notifications are disabled.
 
 ```bash
 curl -i 'http://127.0.0.1:8000/predict_purchase?itemid=-1&hour=14&weekday=3' # 422
@@ -194,23 +144,19 @@ curl -i 'http://127.0.0.1:8000/predict_purchase?itemid=999999999&hour=14&weekday
 curl -f http://127.0.0.1:8000/metrics
 ```
 
-Автоматическая сквозная проверка с SSH-туннелями из инструкции эксплуатации:
+For end-to-end checks, open the SSH tunnels described in the operations guide and run
 
 ```bash
 uv run python -m scripts.smoke --url http://127.0.0.1:32000
 uv run python -m scripts.smoke --url http://127.0.0.1:18000 --output docs/evidence/vm-api.json
 uv run python -m scripts.verify_monitoring --password-file .secrets/grafana_password
-# Временно останавливает API ВМ; восстановление запускается в finally:
+# Temporarily stop the VM API. The finally block restarts it.
 uv run python -m scripts.check_alert
 ```
 
-Проверка мониторинга создаёт 120 прогнозов и проверяет метрики/логи.
-`check_alert` через `.secrets/ssh_config`, хост `course-vm`, останавливает API,
-ожидает firing, запускает API и проверяет health = 200 и resolved. Volumes сохраняются;
-`down -v` не используется. Score distribution **не измеряет точность**: онлайн
-AP/Brier требуют фактических покупок. Offline-качество хранится в manifest.
+The monitoring check generates 120 predictions and verifies metrics and logs. Using host `course-vm` in `.secrets/ssh_config`, `check_alert` stops the API, waits for the alert to fire, restarts the API, then verifies HTTP 200 and alert resolution. The check preserves volumes and avoids `down -v`. **Measuring online AP or Brier score requires actual purchase outcomes.** The score distribution alone cannot measure accuracy. The manifest records offline quality.
 
-Для проверки правил алертинга на синтетических рядах:
+To test alert rules with synthetic time series, run
 
 ```bash
 docker run --rm --entrypoint promtool -v "$PWD/mlops/deploy:/checks:ro" \
@@ -219,34 +165,11 @@ docker run --rm --entrypoint promtool -v "$PWD/mlops/deploy:/checks:ro" \
 
 ## CI/CD
 
-Стадии: `lint`, `formating`, `test`, `build`, `save`, `deploy`; 8 jobs, включая
-`test_alerts` и `deploy_k8s`. Black работает с `--check`.
-BuildKit rootless публикует `build-<pipeline-id>` в Registry; artifact
-`build-metadata.json` передаёт digest. Skopeo в `save` сохраняет тот же образ
-под commit SHA (`--preserve-digests`). Manual deploy на основной ветке использует
-immutable digest и выбранную версию модели. Образы, датасеты и модели не входят в Git.
+The eight jobs span `lint`, `formating`, `test`, `build`, `save`, and `deploy`, and include `test_alerts` and `deploy_k8s`. Black runs with `--check`. Rootless BuildKit publishes `build-<pipeline-id>` to the registry and passes the digest in `build-metadata.json`. In `save`, Skopeo tags that image with the commit SHA using `--preserve-digests`. Manual deployment on the default branch uses the immutable digest and selected model version. Images, datasets, and models are stored outside Git.
 
-В GitLab требуются masked/hidden Variables: `SSH_PRIVATE_KEY_B64`,
-`SSH_KNOWN_HOSTS_B64` (проверенный host key), `AWS_ACCESS_KEY_ID`,
+Set these masked/hidden GitLab variables: `SSH_PRIVATE_KEY_B64`, `SSH_KNOWN_HOSTS_B64` (verified host key), `AWS_ACCESS_KEY_ID`, and
 `AWS_SECRET_ACCESS_KEY`.
-Base64 нужен для совместимости маскирования многострочных значений.
-Дополнительно задаются `S3_BUCKET`, `DEPLOY_USER`, `DEPLOY_HOST`, `MODEL_VERSION`, `MODEL_MANIFEST_KEY`.
-Protected Variables требуют protected основной ветки. Registry credentials в save
-предоставляет GitLab. На ВМ требуются файлы `~/ecom-secrets/s3.env`,
-`~/ecom-secrets/monitoring.env` (с `GRAFANA_PASSWORD`).
-Deploy передаёт `CI_REGISTRY_PASSWORD` через SSH stdin и удаляет временный Docker
-config после завершения. S3-init на ВМ использует приватный env-файл.
+Base64 allows masking multiline values. Also set `S3_BUCKET`, `DEPLOY_USER`, `DEPLOY_HOST`, `MODEL_VERSION`, and `MODEL_MANIFEST_KEY`. Protect the default branch to use protected variables. GitLab supplies registry credentials to `save`. The VM needs `~/ecom-secrets/s3.env` and `~/ecom-secrets/monitoring.env` (with `GRAFANA_PASSWORD`). Deployment passes `CI_REGISTRY_PASSWORD` through SSH stdin and removes the temporary Docker configuration afterward. S3 initialization on the VM uses a private environment file.
 
-Runner требует тег `k8s`; DinD недоступен. Сборка — [BuildKit rootless](https://docs.gitlab.com/ci/docker/using_buildkit/).
-Dockerfile frontend 1.7 и Python 3.12.13-slim-bookworm для `linux/amd64` скопированы
-в Registry проекта (`build-deps/dockerfile`, `build-deps/python`). CI использует
-`BUILD_FRONTEND_IMAGE`/`BUILD_PYTHON_IMAGE` по digest, исключая загрузку этих образов
-из Docker Hub во время сборки. Для другого Registry требуются копии тех же образов
-и соответствующие digest в `.gitlab-ci.yml`. Локальная сборка использует Docker Hub;
-базовый образ можно задать через `--build-arg PYTHON_IMAGE=<image@digest>`.
-Утилиты CI (uv, SSH, Skopeo, jq, kubectl, Helm) собраны из `mlops/ci/Dockerfile`;
-`CI_TOOLS_IMAGE` фиксирует digest. Сборка: `docker build -f mlops/ci/Dockerfile -t <registry>/build-deps/ci-tools:<version> .`.
-После `docker push` новый digest задаётся в `.gitlab-ci.yml`; утилиты не скачиваются
-во время deploy. Kubectl/Helm проверяются по SHA256 при сборке CI-образа.
-Для Kubernetes дополнительно используются protected Variables `KUBE_CONFIG_B64`,
-`KUBE_NAMESPACE`, `GRAFANA_PASSWORD`; kubeconfig и пароль — masked/hidden.
+The runner requires the `k8s` tag. DinD is unavailable. CI builds with [rootless BuildKit](https://docs.gitlab.com/ci/docker/using_buildkit/). The project registry mirrors Dockerfile frontend 1.7 and Python 3.12.13-slim-bookworm for `linux/amd64` in `build-deps/dockerfile` and `build-deps/python`. CI pins `BUILD_FRONTEND_IMAGE` and `BUILD_PYTHON_IMAGE` by digest to avoid pulling these images from Docker Hub during the build. To use another registry, mirror the same images and set their digests in `.gitlab-ci.yml`. Local builds use Docker Hub by default. Override the base with `--build-arg PYTHON_IMAGE=<image@digest>`.
+Build the CI tools (uv, SSH, Skopeo, jq, kubectl, Helm) with `docker build -f mlops/ci/Dockerfile -t <registry>/build-deps/ci-tools:<version> .`. After `docker push`, pin `CI_TOOLS_IMAGE` in `.gitlab-ci.yml` to the new digest. The image build verifies kubectl and Helm by SHA256 so deployment can use the bundled tools. Kubernetes also requires protected variables `KUBE_CONFIG_B64`, `KUBE_NAMESPACE`, and `GRAFANA_PASSWORD`. Mask and hide the kubeconfig and password.

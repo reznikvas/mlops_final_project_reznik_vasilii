@@ -1,4 +1,4 @@
-"""Границы target и отсутствие размножения просмотров."""
+"""Check target window boundaries and ensure views are counted once."""
 
 import pandas as pd
 

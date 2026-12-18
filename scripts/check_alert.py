@@ -1,4 +1,4 @@
-"""Контролируемая остановка API: firing → запуск → resolved с восстановлением."""
+"""Stop the API, verify the alert fires, restart the API, and verify resolution."""
 
 import argparse
 import subprocess
@@ -35,7 +35,7 @@ def main() -> None:
             if firing == expected:
                 return list(alerts)
             time.sleep(5)
-        raise AssertionError("Истекло время ожидания состояния алерта")
+        raise AssertionError("Timed out waiting for the alert state")
 
     httpx.get(args.api + "/health", timeout=10).raise_for_status()
     wait_alert(False)
@@ -55,11 +55,11 @@ def main() -> None:
             pass
         time.sleep(2)
     else:
-        raise AssertionError("API не восстановился")
+        raise AssertionError("API did not recover")
     report["resolved"] = wait_alert(False)
     report["resolved_at"] = datetime.now(UTC).isoformat()
     write_json(Path("docs/evidence/alert-recovery.json"), report)
-    print("Проверено: остановка API → firing → восстановление health=200 → resolved")
+    print("Verified API shutdown, firing alert, HTTP 200 recovery, and resolution")
 
 
 if __name__ == "__main__":

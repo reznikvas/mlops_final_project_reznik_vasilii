@@ -1,4 +1,4 @@
-"""Сравнение CatBoost по validation AP и оценка победителя на test."""
+"""Select CatBoost by validation AP and evaluate the winner on the test set."""
 
 import importlib.metadata
 import json
@@ -36,7 +36,7 @@ def fit_candidate(processed: Path, output: Path, index: int) -> dict[str, Any]:
     manifest = json.loads((processed / "manifest.json").read_text())
     for name, metadata in manifest["files"].items():
         if sha256(processed / name) != metadata["sha256"]:
-            raise ValueError("Нарушена целостность processed")
+            raise ValueError("Processed data integrity check failed")
     frame = pd.read_parquet(processed / "data_for_training.parquet")
     train, validation = (
         frame[frame.split == split] for split in ["train", "validation"]
@@ -76,9 +76,9 @@ def select_best(processed: Path, experiments: Path, output: Path) -> dict[str, A
     winner = max(results, key=lambda r: r["validation"]["average_precision"])
     source = experiments / str(winner["index"]) / "ranker.pkl"
     if sha256(source) != winner["model_sha256"]:
-        raise ValueError("Нарушена целостность модели")
+        raise ValueError("Model integrity check failed")
     with source.open("rb") as stream:
-        # Только проверенный артефакт из доверенного проектного S3.
+        # Only load a verified artifact from trusted project S3 storage.
         model = pickle.load(stream)
     frame = pd.read_parquet(processed / "data_for_training.parquet")
     test = frame[frame.split == "test"]

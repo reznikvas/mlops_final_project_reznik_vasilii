@@ -1,4 +1,4 @@
-"""Скриншоты реальных интерфейсов через SSH-туннели, без страниц с секретами."""
+"""Capture live interfaces through SSH tunnels, excluding pages with secrets."""
 
 import argparse
 from pathlib import Path
@@ -27,7 +27,7 @@ def main() -> None:
         page.goto(args.url, wait_until="networkidle", timeout=60000)
         if args.service in ["airflow", "grafana"]:
             if args.password_file is None:
-                raise ValueError("Требуется приватный файл пароля")
+                raise ValueError("A private password file is required")
             password = args.password_file.read_text().strip()
             if args.service == "airflow":
                 page.locator("#username").fill("admin")
@@ -49,8 +49,8 @@ def main() -> None:
                     args.url.rstrip("/") + "/d/ecom?from=now-30m&to=now",
                     wait_until="networkidle",
                 )
-                page.get_by_text("Доступность", exact=True).wait_for(timeout=60000)
-                page.get_by_text("Логи прогнозов и ошибок", exact=True).wait_for(
+                page.get_by_text("Availability", exact=True).wait_for(timeout=60000)
+                page.get_by_text("Prediction and error logs", exact=True).wait_for(
                     timeout=60000
                 )
                 page.wait_for_timeout(10000)
@@ -64,7 +64,7 @@ def main() -> None:
             path=str(args.output or directory / f"{args.service}.png"),
             full_page=args.service != "grafana",
         )
-        print("Скриншот сохранён:", args.service, "title:", page.title())
+        print("Screenshot saved:", args.service, "title:", page.title())
         browser.close()
 
 

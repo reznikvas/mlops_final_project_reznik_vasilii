@@ -1,4 +1,4 @@
-"""Единый контракт признаков обучения и инференса."""
+"""Shared feature contract for training and inference."""
 
 import pandas as pd
 

@@ -10,7 +10,7 @@
         "severity": "critical"
       },
       "annotations": {
-        "summary": "Сервис или модель недоступны"
+        "summary": "Service or model unavailable"
       },
       "state": "firing",
       "activeAt": "2026-10-06T17:06:56.72244525Z",
@@ -22,6 +22,6 @@
   "resolved_at": "2026-10-06T17:07:58.539520+00:00",
   "new_pod_uid": "c4c14bdc-c9c7-405b-9d9b-e7b771ff02ca",
   "init_exit_code": 0,
-  "init_log": "Модель проверена: f21822b6eef45530-9b2c1d2a64cd",
+  "init_log": "Model verified: f21822b6eef45530-9b2c1d2a64cd",
   "image": "mlops.gitlab.yandexcloud.net:5050/s87443/mlops_final_project_reznik_vasilii@sha256:09299a8ddb1307c0249f3095c1d71de63f0a9bf73df21b7b391649984fe56a28"
 }

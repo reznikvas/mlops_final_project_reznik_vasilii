@@ -26,9 +26,9 @@
     }
   },
   "limitations": [
-    "Используется только part1",
-    "Популярность использует будущие события",
-    "Нет отложенного test",
-    "Объединение покупок размножает просмотры"
+    "Only part1 is used",
+    "Popularity uses future events",
+    "No held-out test set",
+    "Joining purchases duplicates views"
   ]
 }

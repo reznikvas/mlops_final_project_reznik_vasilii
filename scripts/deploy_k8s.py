@@ -1,4 +1,4 @@
-"""Деплой фиксированной пары image/model и Helm-мониторинга в namespace."""
+"""Deploy a pinned image and model pair and Helm monitoring to the namespace."""
 
 import base64
 import json
@@ -36,16 +36,16 @@ def secret(name: str, values: dict[str, str]) -> None:
 def main() -> None:
     image = os.environ["APP_IMAGE"]
     if not re.fullmatch(r"[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}", image):
-        raise ValueError("Требуется образ с неизменным sha256 digest")
+        raise ValueError("An image pinned by immutable sha256 digest is required")
     replacements = {"APP_IMAGE": image}
     for key in ["MODEL_VERSION", "MODEL_MANIFEST_KEY"]:
         value = os.environ[key]
         if not re.fullmatch(r"[a-zA-Z0-9/_.-]+", value):
-            raise ValueError("Недопустимый идентификатор артефакта")
+            raise ValueError("Invalid artifact identifier")
         replacements[key] = value
     namespace = os.environ["KUBE_NAMESPACE"]
     if not re.fullmatch(r"[a-z0-9-]+", namespace):
-        raise ValueError("Недопустимый namespace")
+        raise ValueError("Invalid namespace")
     secret(
         "ecom-s3",
         {
@@ -65,7 +65,7 @@ def main() -> None:
         for key, value in replacements.items():
             manifest = manifest.replace("${" + key + "}", value)
         if "${" in manifest:
-            raise ValueError("Остались незаполненные параметры манифеста")
+            raise ValueError("Some manifest parameters are unset")
         print(kubectl("apply", "-f", "-", text=manifest).strip())
     print(kubectl("rollout", "status", "deployment/ecom", "--timeout=300s").strip())
     subprocess.run(
@@ -104,7 +104,7 @@ def main() -> None:
         try:
             for _ in range(30):
                 if forward.poll() is not None:
-                    raise RuntimeError("Port-forward завершился до проверки API")
+                    raise RuntimeError("Port forwarding stopped before the API check")
                 try:
                     httpx.get(
                         f"http://127.0.0.1:{port}/health", timeout=2
@@ -113,7 +113,7 @@ def main() -> None:
                 except httpx.HTTPError:
                     time.sleep(1)
             else:
-                raise RuntimeError("Истекло время ожидания API")
+                raise RuntimeError("Timed out waiting for the API")
             subprocess.run(
                 [
                     sys.executable,
@@ -130,7 +130,7 @@ def main() -> None:
         finally:
             forward.terminate()
             forward.wait(timeout=10)
-    print("Инференс и мониторинг развёрнуты; V2 проверен")
+    print("Inference and monitoring deployed. V2 verified.")
 
 
 if __name__ == "__main__":

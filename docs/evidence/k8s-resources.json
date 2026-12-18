@@ -46,7 +46,7 @@
         }
       ],
       "model_init_exit_code": 0,
-      "model_init_log": "Модель проверена: f21822b6eef45530-9b2c1d2a64cd",
+      "model_init_log": "Model verified: f21822b6eef45530-9b2c1d2a64cd",
       "api_has_s3_secret": false,
       "api_model_read_only": true
     },

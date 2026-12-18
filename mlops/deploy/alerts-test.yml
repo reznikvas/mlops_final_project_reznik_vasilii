@@ -1,8 +1,8 @@
-# Синтетические ряды проверяют правила без внесения ошибок в рабочее API.
+# Test rules with synthetic time series without injecting errors into the live API.
 rule_files: [alerts.yml]
 evaluation_interval: 10s
 tests:
-  - name: недоступность и восстановление
+  - name: downtime and recovery
     interval: 10s
     input_series:
       - series: 'up{job="ecom",instance="api:8000"}'
@@ -14,11 +14,11 @@ tests:
         alertname: EcomUnavailable
         exp_alerts:
           - exp_labels: {job: ecom, instance: 'api:8000', severity: critical}
-            exp_annotations: {summary: Сервис или модель недоступны}
+            exp_annotations: {summary: Service or model unavailable}
       - eval_time: 90s
         alertname: EcomUnavailable
         exp_alerts: []
-  - name: серверные ошибки и восстановление
+  - name: server errors and recovery
     interval: 10s
     input_series:
       - series: 'http_requests_total{status="200"}'
@@ -30,11 +30,11 @@ tests:
         alertname: EcomServerErrors
         exp_alerts:
           - exp_labels: {severity: warning}
-            exp_annotations: {summary: Более 5% запросов завершаются серверной ошибкой}
+            exp_annotations: {summary: More than 5% of requests return a server error}
       - eval_time: 9m
         alertname: EcomServerErrors
         exp_alerts: []
-  - name: высокая задержка и восстановление
+  - name: high latency and recovery
     interval: 10s
     input_series:
       - series: 'http_request_duration_seconds_bucket{le="1"}'
@@ -48,7 +48,7 @@ tests:
         alertname: EcomLatency
         exp_alerts:
           - exp_labels: {severity: warning}
-            exp_annotations: {summary: Задержка p95 превышает эксплуатационный предел 1 с}
+            exp_annotations: {summary: p95 latency exceeds the operational limit of 1 second}
       - eval_time: 15m
         alertname: EcomLatency
         exp_alerts: []

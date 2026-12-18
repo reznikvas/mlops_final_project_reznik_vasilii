@@ -1,4 +1,4 @@
-"""FastAPI: готовность, вероятность, метрики и структурированные логи."""
+"""FastAPI endpoints for readiness, predictions, metrics, and structured logs."""
 
 import json
 import logging
@@ -30,18 +30,18 @@ logger = logging.getLogger("ecom")
 def create_app(predictor: Predictor | None = None, load_model: bool = True) -> FastAPI:
     registry = CollectorRegistry()
     requests = Counter(
-        "http_requests_total", "Запросы", ["path", "status"], registry=registry
+        "http_requests_total", "Requests", ["path", "status"], registry=registry
     )
     latency = Histogram(
-        "http_request_duration_seconds", "Задержка", ["path"], registry=registry
+        "http_request_duration_seconds", "Latency", ["path"], registry=registry
     )
     scores = Histogram(
         "purchase_probability",
-        "Распределение вероятности",
+        "Probability distribution",
         buckets=(0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 0.75, 1),
         registry=registry,
     )
-    ready = Gauge("model_ready", "Готовность модели", registry=registry)
+    ready = Gauge("model_ready", "Model readiness", registry=registry)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -62,7 +62,7 @@ def create_app(predictor: Predictor | None = None, load_model: bool = True) -> F
         app.state.predictor = None
         ready.set(0)
 
-    app = FastAPI(title="Вероятность покупки", version="1.1.0", lifespan=lifespan)
+    app = FastAPI(title="Purchase probability", version="1.1.0", lifespan=lifespan)
 
     @app.middleware("http")
     async def observe(
@@ -90,22 +90,22 @@ def create_app(predictor: Predictor | None = None, load_model: bool = True) -> F
     @app.get("/health")
     def health() -> dict[str, str]:
         if app.state.predictor is None:
-            raise HTTPException(503, "Модель не готова")
+            raise HTTPException(503, "Model is not ready")
         return {"status": "ok", "model_version": app.state.predictor.version}
 
     def predict(query: PurchaseRequest) -> PurchaseResponse:
         model = app.state.predictor
         if model is None:
-            raise HTTPException(503, "Модель не готова")
+            raise HTTPException(503, "Model is not ready")
         try:
             probability = model.predict(query.itemid, query.hour, query.weekday)
         except KeyError:
-            raise HTTPException(404, "Товар отсутствует в версии каталога") from None
+            raise HTTPException(404, "Item not found in this catalog version") from None
         except Exception as exc:
             logger.error(
                 json.dumps({"event": "prediction_failed", "type": type(exc).__name__})
             )
-            raise HTTPException(503, "Ошибка модели") from None
+            raise HTTPException(503, "Model error") from None
         scores.observe(probability)
         logger.info(
             json.dumps(

@@ -1,4 +1,4 @@
-"""Контракт API без S3, ClearML и настоящей модели."""
+"""Test the API contract without S3, ClearML, or a trained model."""
 
 import pytest
 from fastapi.testclient import TestClient

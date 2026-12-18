@@ -1,4 +1,4 @@
-"""Подготовка признаков: локальные CSV или manifest исходных данных S3."""
+"""Prepare features from local CSV files or a raw data manifest in S3."""
 
 import argparse
 from pathlib import Path

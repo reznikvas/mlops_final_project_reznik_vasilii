@@ -1,4 +1,4 @@
-"""Подготовка полного RetailRocket с историческими признаками."""
+"""Prepare the full RetailRocket dataset with historical features."""
 
 import hashlib
 import importlib.metadata
@@ -27,7 +27,7 @@ def require(condition: bool | np.bool_, message: str) -> None:
 
 
 def make_target(views: pd.DataFrame, purchases: pd.DataFrame) -> pd.DataFrame:
-    """Один просмотр — одна строка; ближайшая строго последующая покупка."""
+    """Keep one row per view and find the first purchase strictly after it."""
     joined = pd.merge_asof(
         views.sort_values(["timestamp", "visitorid", "itemid"], kind="stable"),
         purchases.rename(columns={"timestamp": "purchase_time"}).sort_values(
@@ -67,21 +67,21 @@ def prepare(raw: Path, output: Path) -> dict[str, Any]:
     require(
         set(events.columns)
         == {"timestamp", "visitorid", "event", "itemid", "transactionid"},
-        "Неверная схема events",
+        "Invalid events schema",
     )
     require(
         not events[["timestamp", "visitorid", "itemid", "event"]].isna().any().any(),
-        "Пустые обязательные поля events",
+        "Required event fields are missing",
     )
     require(
         events.event.isin(["view", "addtocart", "transaction"]).all(),
-        "Неизвестный тип события",
+        "Unknown event type",
     )
     for col in ["timestamp", "visitorid", "itemid"]:
-        require((events[col] >= 0).all(), f"Отрицательные значения {col}")
+        require((events[col] >= 0).all(), f"Negative values in {col}")
     require(
         events.loc[events.event == "transaction", "transactionid"].notna().all(),
-        "Покупка без transactionid",
+        "Purchase is missing transactionid",
     )
     duplicates = int(events.duplicated().sum())
     events = events.drop_duplicates()
@@ -95,9 +95,11 @@ def prepare(raw: Path, output: Path) -> dict[str, Any]:
     lookup = lookup.rename(columns={"view": "views", "transaction": "purchases"})
     lookup["ctr"] = lookup.purchases / lookup.views.clip(lower=1)
     category = pd.read_csv(raw / "category_tree.csv")
-    require(set(category.columns) == {"categoryid", "parentid"}, "Схема категорий")
-    require(category.categoryid.is_unique, "Повторные categoryid")
-    require(category.categoryid.notna().all(), "Пустой categoryid")
+    require(
+        set(category.columns) == {"categoryid", "parentid"}, "Invalid category schema"
+    )
+    require(category.categoryid.is_unique, "Duplicate categoryid")
+    require(category.categoryid.notna().all(), "Missing categoryid")
     parts = []
     property_rows = {}
     for name in RAW_FILES[2:]:
@@ -107,9 +109,9 @@ def prepare(raw: Path, output: Path) -> dict[str, Any]:
         ):
             require(
                 set(chunk.columns) == {"timestamp", "itemid", "property", "value"},
-                "Неверная схема свойств",
+                "Invalid property schema",
             )
-            require(not chunk.isna().any().any(), "Пустое свойство")
+            require(not chunk.isna().any().any(), "Missing property value")
             rows += len(chunk)
             part = chunk[
                 (chunk.timestamp < snapshot)
@@ -127,7 +129,7 @@ def prepare(raw: Path, output: Path) -> dict[str, Any]:
     ].fillna(0)
     for name in ["categoryid", "available"]:
         lookup[name] = pd.to_numeric(lookup[name], errors="raise").fillna(-1)
-    require(lookup.available.isin([-1, 0, 1]).all(), "Некорректная доступность")
+    require(lookup.available.isin([-1, 0, 1]).all(), "Invalid availability value")
     lookup = lookup.reset_index()
     lookup.to_parquet(output / "item_features.parquet", index=False)
     views = events.loc[
@@ -161,7 +163,7 @@ def prepare(raw: Path, output: Path) -> dict[str, Any]:
     stats = {}
     for split in ["train", "validation", "test"]:
         part = frame[frame.split == split]
-        require(part.target.nunique() == 2, f"Нет двух классов: {split}")
+        require(part.target.nunique() == 2, f"Both classes must be present in {split}")
         stats[split] = {
             "rows": len(part),
             "positives": int(part.target.sum()),
@@ -170,7 +172,8 @@ def prepare(raw: Path, output: Path) -> dict[str, Any]:
             "max_timestamp": int(part.timestamp.max()),
         }
     require(
-        np.isfinite(frame[FEATURES].to_numpy(dtype=float)).all(), "Не конечные признаки"
+        np.isfinite(frame[FEATURES].to_numpy(dtype=float)).all(),
+        "Feature values must be finite",
     )
     frame.to_parquet(output / "data_for_training.parquet", index=False)
     manifest = {

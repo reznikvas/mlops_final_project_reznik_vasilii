@@ -1,4 +1,4 @@
-"""HTTP API V2 и GET-совместимость с контрольным примером задания."""
+"""HTTP API V2 with GET support for the assignment example."""
 
 import os
 from collections.abc import Callable
@@ -32,7 +32,9 @@ class Tensor(BaseModel):
             or self.shape[1] != 3
             or len(self.data) != self.shape[0] * 3
         ):
-            raise ValueError("Ожидается тензор features формы [N, 3], 1 <= N <= 256")
+            raise ValueError(
+                "Expected a features tensor with shape [N, 3], 1 <= N <= 256"
+            )
         for offset in range(0, len(self.data), 3):
             PurchaseRequest(
                 itemid=self.data[offset],
@@ -77,10 +79,10 @@ def install_v2(
 
     def check_model(model_name: str) -> Any:
         if model_name != name:
-            raise HTTPException(404, "Модель отсутствует")
+            raise HTTPException(404, "Model not found")
         model = app.state.predictor
         if model is None:
-            raise HTTPException(503, "Модель не готова")
+            raise HTTPException(503, "Model is not ready")
         return model
 
     @app.exception_handler(StarletteHTTPException)
@@ -93,7 +95,7 @@ def install_v2(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         if request.url.path.startswith("/v2/"):
-            return JSONResponse({"error": "Некорректный запрос V2"}, status_code=400)
+            return JSONResponse({"error": "Invalid V2 request"}, status_code=400)
         from fastapi.exception_handlers import request_validation_exception_handler
 
         return await request_validation_exception_handler(request, exc)
@@ -160,7 +162,7 @@ def install_v2(
         "/v2/models/{model_name}/infer",
         response_model=InferenceResponse,
         response_model_exclude_none=True,
-        summary="GET-совместимость: контрольный пример 356475, 14, 3",
+        summary="GET compatibility example using 356475, 14, 3",
     )
     def infer_get(
         model_name: str,

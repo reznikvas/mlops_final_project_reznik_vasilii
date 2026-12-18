@@ -1,4 +1,4 @@
-"""Загрузить артефакты выбранного релиза из S3."""
+"""Download artifacts for the selected release from S3."""
 
 import os
 from pathlib import Path
@@ -11,7 +11,7 @@ def main() -> None:
     directory = Path(os.environ.get("MODEL_DIR", "/models"))
     download_manifest(os.environ["MODEL_MANIFEST_KEY"], directory)
     bundle = ModelBundle(directory)
-    print("Модель проверена:", bundle.version)
+    print("Model verified:", bundle.version)
 
 
 if __name__ == "__main__":

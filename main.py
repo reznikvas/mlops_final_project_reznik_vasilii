@@ -1,4 +1,4 @@
-"""Точка входа локального сервиса."""
+"""Entry point for the local service."""
 
 import uvicorn
 

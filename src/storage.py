@@ -1,4 +1,4 @@
-"""Версионированные артефакты S3 с проверкой SHA256."""
+"""Store versioned S3 artifacts and verify their SHA256 checksums."""
 
 import hashlib
 import json
@@ -33,7 +33,7 @@ def client() -> Any:
 
 
 def upload_directory(directory: Path, key: str) -> str:
-    """Manifest загружается последним — признак завершённой публикации."""
+    """Upload the manifest last to mark publication as complete."""
     s3 = client()
     bucket = os.environ["S3_BUCKET"]
     files = sorted(p for p in directory.iterdir() if p.is_file())
@@ -49,14 +49,14 @@ def download_manifest(key: str, directory: Path) -> dict[str, Any]:
     directory.mkdir(parents=True, exist_ok=True)
     for name, metadata in manifest["files"].items():
         if Path(name).name != name:
-            raise ValueError("Недопустимое имя артефакта")
+            raise ValueError("Invalid artifact name")
         target = directory / name
         if not target.exists() or sha256(target) != metadata["sha256"]:
             temporary = target.with_suffix(target.suffix + ".tmp")
             s3.download_file(bucket, f"{key.rsplit('/', 1)[0]}/{name}", str(temporary))
             if sha256(temporary) != metadata["sha256"]:
                 temporary.unlink()
-                raise ValueError("Контрольная сумма артефакта не совпала")
+                raise ValueError("Artifact checksum mismatch")
             temporary.replace(target)
     write_json(directory / "manifest.json", manifest)
     return dict(manifest)

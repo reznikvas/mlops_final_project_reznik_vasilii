@@ -1,4 +1,4 @@
-"""ClearML pipeline: обучение, сравнение конфигураций и публикация модели."""
+"""Train, compare configurations, and publish the winning model with ClearML."""
 
 import argparse
 
@@ -44,7 +44,7 @@ def publish_winner(processed_path: str, root: str, results: list[str]) -> str:
     from src.training import select_best
 
     if len(results) != 3 or not all(Path(p).is_file() for p in results):
-        raise ValueError("Нужны три завершённых эксперимента")
+        raise ValueError("Three completed experiments are required")
     directory = Path(root) / "model"
     manifest = select_best(Path(processed_path), Path(root) / "experiments", directory)
     key = upload_directory(directory, f"{PREFIX}/models/{manifest['version']}")
@@ -67,7 +67,7 @@ def pipeline(manifest_key: str, root: str) -> None:
     processed = fetch_processed(manifest_key, root)
     results = []
     for index in range(3):
-        # str принудительно ожидает результат: обучение последовательно, 4 CPU.
+        # str waits for the result so training runs sequentially on four CPUs.
         results.append(str(train_candidate(processed, root, index)))
     print(str(publish_winner(processed, root, results)))
 
